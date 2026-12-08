@@ -79,7 +79,8 @@ const weatherIcons = {
 };
 
 function weatherIcon(condition, night = false) {
-  const glyph = night && condition === 'clear' ? '☾' : weatherIcons[condition];
+  const nightIcon = { clear:'☾', partlyCloudy:'☾☁︎' };
+  const glyph = (night && nightIcon[condition]) || weatherIcons[condition];
   return `<span class="weather-icon ${condition}" aria-hidden="true">${glyph}</span>`;
 }
 const degrees = value => number(Math.round(value)).replace('-', '−') + '°';

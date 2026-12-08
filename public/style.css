@@ -51,7 +51,7 @@ h2 { font-size:20px; margin-bottom:13px; }
 .weather-icon.snow { color:#edeeff; }
 .hour-list strong { font-family:var(--mono); font-size:19px; font-weight:700; line-height:1.15; }
 .hour-condition,.trend-condition,.weather-wind { color:#e0e2f8; font-size:11px; }
-.weather-wind { color:#b7badd; }
+.weather-wind { position:relative; color:#b7badd; }
 .trend-list .current-day time { color:var(--accent); }
 .trend-temps { display:grid; grid-template-columns:auto 1fr auto; gap:6px; align-items:center; color:#c6c9ed; font:12px var(--mono); margin-top:4px; }
 .trend-temps strong { color:#f4f4ff; }

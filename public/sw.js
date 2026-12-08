@@ -1,4 +1,4 @@
-const version = 'ut-pa-tur-v2';
+const version = 'ut-pa-tur-v3';
 const shell = ['/', '/style.css', '/app.js', '/forecast.js', '/weather-trend.js', '/i18n.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(version).then(cache => cache.addAll(shell)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil((async () => {
