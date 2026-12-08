@@ -1,5 +1,6 @@
 import { dateKey, solarEvents, hourly, recommend } from './forecast.js';
 import { dailyTrend, weatherPeriods } from './weather-trend.js';
+import { icon } from './icons.js';
 import { languages, translate } from './i18n.js';
 
 const cities = {
@@ -11,9 +12,9 @@ const cities = {
 };
 const defaults = { name:'', duration:45, frequency:5, from:'08:00', to:'19:00', minTemp:0, rainWeight:2, preferDay:true };
 const starterProfiles = [
-  { ...defaults, id:'stroller', title:'stroller', icon:'♧' },
-  { ...defaults, id:'short', title:'short', icon:'↗', duration:20, frequency:3 },
-  { ...defaults, id:'long', title:'long', icon:'△', duration:90, frequency:1 }
+  { ...defaults, id:'stroller', title:'stroller' },
+  { ...defaults, id:'short', title:'short', duration:20, frequency:3 },
+  { ...defaults, id:'long', title:'long', duration:90, frequency:1 }
 ];
 
 function read(key, fallback) {
@@ -48,83 +49,82 @@ const shiftDate = (key, days) => new Date(Date.parse(key + 'T12:00Z') + days * 8
 const currentKey = () => dateKey(Date.now(), place().zone);
 const selectedKey = () => shiftDate(currentKey(), state.day);
 
+const weatherIcons = {
+  clear:'sun', partlyCloudy:'cloud-sun', cloudy:'cloud', fog:'cloud-fog',
+  rain:'cloud-rain', sleet:'cloud-hail', snow:'cloud-snow', dry:'droplet-off', unknownWeather:'minus'
+};
+const lightIcons = {
+  day:'sun', night:'moon', twilight:'sunset', sunset:'sunset', sunrise:'sunrise', twilightNight:'moon'
+};
+const profileIcons = { stroller:'baby', short:'footprints', long:'mountain' };
+const profileIcon = item => icon(profileIcons[item.id] ?? 'footprints');
+const degrees = value => number(Math.round(value) || 0).replace('-', '−') + '°';
+const weatherIcon = (condition, night) => icon(
+  (night && { clear:'moon', partlyCloudy:'cloud-moon' }[condition]) || weatherIcons[condition]
+);
+const glyph = (image, label, visible = false) =>
+  `<span class="glyph" ${visible ? '' : `title="${safe(label)}"`}>${image}<span${visible ? '' : ' class="sr"'}>${safe(label)}</span></span>`;
+
 function render() {
   document.documentElement.lang = state.lang;
-  $('location').textContent = '⌖  ' + place().label;
+  $('location').innerHTML = icon('map-pin') + safe(place().label);
   $('settings').setAttribute('aria-label', t('settings'));
-  $('add').setAttribute('aria-label', t('add'));
-  $('date').textContent = fmt(Date.parse(selectedKey() + 'T12:00Z'), { weekday:'long', day:'numeric', month:'long' });
+  $('settings').innerHTML = icon('settings');
   $('heading').textContent = t('heading');
-  $('days').innerHTML = ['today','tomorrow','next'].map((key, index) =>
-    `<button type="button" data-day="${index}" aria-pressed="${state.day === index}">${t(key)}</button>`).join('');
-  $('profiles-title').textContent = t('profiles');
-  $('profiles').innerHTML = state.profiles.map(item => `
-    <div class="profile ${item.id === profile().id ? 'active' : ''}">
-      <button type="button" class="choose" data-profile="${safe(item.id)}" aria-pressed="${item.id === profile().id}">
-        <span class="profile-icon" aria-hidden="true">${item.icon}</span>
-        <span><strong>${safe(title(item))}</strong><small>${item.duration} min</small></span>
-      </button>
-      <button type="button" class="plain edit" data-edit="${safe(item.id)}" aria-label="${t('edit')} · ${safe(title(item))}">⋯</button>
-    </div>`).join('');
+  const item = profile();
+  $('profile-button').innerHTML = profileIcon(item) + `<span>${safe(title(item))}</span><b>${item.duration} min</b>` + icon('chevron-down');
+  $('profile-button').setAttribute('aria-label', t('profiles') + ' · ' + title(item) + ' · ' + item.duration + ' min');
   $('source').textContent = t('weather');
   $('refresh').textContent = t('refresh');
   $('install').textContent = t('install');
-  renderWeather();
-  renderResults();
-  renderWeek();
+  renderForecast();
 }
 
-const weatherIcons = {
-  clear:'☀︎', partlyCloudy:'⛅︎', cloudy:'☁︎', fog:'≋', rain:'☂︎', sleet:'☂︎', snow:'❄︎', unknownWeather:'—'
-};
-
-function weatherIcon(condition, night = false) {
-  const nightIcon = { clear:'☾', partlyCloudy:'☾☁︎' };
-  const glyph = (night && nightIcon[condition]) || weatherIcons[condition];
-  return `<span class="weather-icon ${condition}" aria-hidden="true">${glyph}</span>`;
-}
-const degrees = value => number(Math.round(value)).replace('-', '−') + '°';
-
-function renderWeather() {
-  const periods = weatherPeriods(state.forecast);
-  const now = Date.now();
+function renderForecast() {
   const today = currentKey();
+  const key = selectedKey();
   const zone = place().zone;
-  const days = dailyTrend(periods, zone, today);
-  const hours = periods.filter(point => point.hours && point.end > now && dateKey(point.start, zone) === today);
-  const sourceTime = Date.parse(state.forecast?.properties?.meta?.updated_at);
-  const stamp = Number.isFinite(sourceTime)
-    ? `<p class="stamp">${t(state.saved ? 'saved' : 'updated')} · ${fmt(sourceTime, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</p>` : '';
-  const low = Math.min(...days.map(day => day.low));
-  const span = Math.max(1, Math.max(...days.map(day => day.high)) - low);
-  const status = t(state.loading ? 'loading' : 'unavailable');
+  const now = Date.now();
+  const periods = weatherPeriods(state.forecast);
+  const days = new Map(dailyTrend(periods, zone, today).map(day => [day.key, day]));
+  const hours = periods.filter(point => point.hours && point.end > now && dateKey(point.start, zone) === key);
+  const solar = solarEvents(key, place());
+  const currentForecast = days.get(key);
 
-  $('weather').innerHTML = `
-    <div class="weather-today">
-      <h2>${t('todayWeather')}</h2>
-      ${hours.length ? `<ul class="hour-list" tabindex="0" aria-label="${t('todayWeather')}">${hours.map(({ start, end, hours, temperature, wind, condition, night }) => `
-        <li>
-          <time datetime="${new Date(start).toISOString()}">${clock(start)}${hours > 1 ? '–' + clock(end) : ''}</time>
-          ${weatherIcon(condition, night)}
-          <strong>${degrees(temperature)}</strong>
-          <span class="hour-condition">${t(condition)}</span>
-          ${Number.isFinite(wind) ? `<span class="weather-wind"><span class="sr">${t('wind')} </span>${number(wind)} m/s</span>` : ''}
-        </li>`).join('')}</ul>` : `<p class="weather-status">${state.forecast ? t('noTodayHours') : status}</p>`}
-    </div>
-    <div class="weather-upcoming">
-      <div class="weather-title"><h2>${t('weatherTrend')}</h2>${stamp}</div>
-      ${days.length ? `<ul class="trend-list" tabindex="0" aria-label="${t('weatherTrend')}">${days.map(({key, condition, low: min, high: max}) => `
-        <li class="${key === today ? 'current-day' : ''}">
-          <time datetime="${key}">${key === today ? t('today') : fmt(Date.parse(key + 'T12:00Z'), { weekday:'short', day:'numeric' })}</time>
-          ${weatherIcon(condition)}
-          <span class="trend-condition">${t(condition)}</span>
-          <div class="trend-temps" aria-label="${t('minMax')}">
-            <span>${degrees(min)}</span>
-            <span class="trend-track" aria-hidden="true"><i style="--left:${(min - low) / span * 100}%;--range:${(max - min) / span * 100}%"></i></span>
-            <strong>${degrees(max)}</strong>
-          </div>
-        </li>`).join('')}</ul>` : `<p class="weather-status">${status}</p>`}
-    </div>`;
+  $('days').setAttribute('aria-label', t('weatherTrend'));
+  $('days').innerHTML = Array.from({length:7}, (_, day) => {
+    const date = shiftDate(today, day);
+    const time = Date.parse(date + 'T12:00Z');
+    const summary = days.get(date);
+    const dateLabel = fmt(time, { weekday:'long', day:'numeric', month:'long' });
+    const extra = summary ? [t(summary.condition), degrees(summary.high)].join(' · ') : '';
+    return `<button type="button" data-day="${day}" aria-pressed="${state.day === day}" aria-label="${safe([dateLabel, extra].filter(Boolean).join(' · '))}">
+      <span>${fmt(time, { weekday:'short' }).replace(/\.$/, '')}</span>
+      <time datetime="${date}">${fmt(time, { day:'numeric' })}</time>
+      ${weatherIcon(summary?.condition ?? 'unknownWeather')}
+      <small>${summary ? degrees(summary.high) : '—'}</small>
+    </button>`;
+  }).join('');
+  $('date').textContent = state.day < 2 ? t(state.day === 0 ? 'today' : 'tomorrow') :
+    fmt(Date.parse(key + 'T12:00Z'), { weekday:'long', day:'numeric', month:'long' });
+  $('sunset').innerHTML = solar.sunset === null ? '' :
+    glyph(icon('sunset'), t('sunsetLabel')) + `<b>${clock(solar.sunset)}</b>`;
+  renderResults(key, currentForecast, hours, now);
+  renderWeather(hours, solar, currentForecast);
+}
+
+function profileManager() {
+  const rows = state.profiles.map(item => `
+    <div class="profile">
+      <button type="button" class="choose" data-profile="${safe(item.id)}" aria-pressed="${item.id === profile().id}">
+        ${profileIcon(item)}
+        <span><strong>${safe(title(item))}</strong><small>${item.duration} min</small></span>
+      </button>
+      <button type="button" class="round edit" data-edit="${safe(item.id)}" aria-label="${safe(t('edit') + ' · ' + title(item))}">⋯</button>
+    </div>`).join('');
+  showDialog(dialogHeading('profiles') + rows +
+    `<button class="secondary add" type="button" id="add">${icon('plus')}${t('add')}</button><section id="week"></section>`);
+  renderWeek();
 }
 
 function renderWeek() {
@@ -133,54 +133,101 @@ function renderWeek() {
   const weekday = new Date(today + 'T12:00Z').getUTCDay();
   const monday = shiftDate(today, -((weekday + 6) % 7));
   const entries = state.walks.filter(walk => walk.profile === item.id && walk.date >= monday && walk.date <= today);
-  $('week').innerHTML = `<h2>${t('week')}</h2>
-    <div class="progress-label"><strong>${entries.length} <span>/ ${item.frequency}</span></strong><span>${t('done')}</span></div>
+  $('week').innerHTML = `<h3>${t('week')}</h3>
+    <div class="progress-label"><strong>${entries.length} / ${item.frequency}</strong><span>${t('done')}</span></div>
     <progress value="${entries.length}" max="${item.frequency}" aria-label="${t('week')}"></progress>
-    <button type="button" class="secondary" data-log>＋ ${t('log')}</button>
+    <button type="button" class="secondary" data-log>${icon('plus')}${t('log')}</button>
     ${entries.length ? `<button class="plain undo" type="button" data-undo>${t('undo')}</button>` : ''}`;
 }
 
-function lightSummary(key) {
-  const { sunrise, sunset } = solarEvents(key, place());
-  return `<div class="light-strip"><strong>◐ &nbsp;${t('sunTimes')}</strong><div>${
-    sunrise === null && sunset === null ? t('noSunTimes') : [
-      sunrise === null ? '' : `${t('sunriseLabel')} <b>${clock(sunrise)}</b>`,
-      sunset === null ? '' : `${t('sunsetLabel')} <b>${clock(sunset)}</b>`
-    ].filter(Boolean).join(' <span aria-hidden="true">·</span> ')
-  }</div></div>`;
+function renderWeather(hours, { sunrise, sunset }, summary) {
+  const source = Date.parse(state.forecast?.properties?.meta?.updated_at);
+  const hourlyOnly = hours.length > 0 && hours.every(period => period.hours === 1);
+  $('weather-heading').innerHTML = icon('cloud-sun') + `<span>${t(hourlyOnly ? 'weatherHourly' : 'forecast')}</span>` + icon('chevron-down');
+  const light = [
+    [sunrise, 'sunriseLabel', 'sunrise'], [sunset, 'sunsetLabel', 'sunset']
+  ].filter(([time]) => time !== null).map(([time, label, image]) => glyph(icon(image), t(label) + ' ' + clock(time), true));
+  $('weather-detail').innerHTML = `
+    ${summary ? `<p class="summary-temps">${glyph(icon('thermometer'), t('minMax'))} ${degrees(summary.low)} / ${degrees(summary.high)}</p>` : ''}
+    ${hours.length ? `<ul class="weather-periods">${hours.map(({ start, end, hours, temperature, wind, condition, night }) => `<li>
+      <time datetime="${new Date(start).toISOString()}">${clock(start)}${hours > 1 ? '–' + clock(end) : ''}</time>
+      ${glyph(weatherIcon(condition, night), t(condition))}
+      <b>${degrees(temperature)}</b>
+      ${Number.isFinite(wind) ? glyph(icon('wind'), number(wind) + ' m/s', true) : ''}
+    </li>`).join('')}</ul>` : `<p class="muted">${t(state.loading ? 'loading' : state.forecast ? 'noTodayHours' : 'unavailable')}</p>`}
+    <p class="weather-light">${light.length ? light.join('') : t('noSunTimes')}</p>
+    ${Number.isFinite(source) ? `<p class="stamp">${t(state.saved ? 'saved' : 'updated')} · ${fmt(source, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</p>` : ''}`;
 }
 
-function card(slot, primary) {
+function card(slot, index, total) {
   const { temp, warmest, wind, snow, rain, light, sunny } = slot;
   const advice = [
-    [temp <= 5, 'layers'], [rain, 'rainCover'], [snow, 'snowCover'], [wind >= 6, 'windCover'],
-    [light.dark, 'lights'], [sunny && light.highest >= -0.833, 'shades']
-  ].filter(([show]) => show).map(([, label]) => t(label));
-  const low = Math.round(temp);
-  const high = Math.round(warmest);
-  return `<article class="slot ${primary ? 'hero' : 'alternate'}">
-    <div class="slot-body">
-      ${primary ? `<p class="best"><span>✦</span> ${t('best')}</p>` : ''}
-      <div class="slot-top"><h${primary ? 2 : 3}>${clock(slot.start)}<span>–</span>${clock(slot.end)}</h${primary ? 2 : 3}><span class="light-badge">${light.label === 'day' ? '☀︎' : '◐'} &nbsp;${t(light.label)}</span></div>
-      <div class="conditions">
-        <span><b aria-hidden="true">◉</b> &nbsp;<span class="sr">${t('temperature')} </span>${low === high ? low : low + '–' + high} °C</span>
-        <span>≋ &nbsp;<span class="sr">${t('wind')} </span>${number(wind)} m/s</span>
-        <span>${snow ? '❄︎' : rain ? '☂︎' : '☁︎'} &nbsp;${t(snow ? 'snow' : rain ? 'rain' : 'dry')}${rain && snow ? ' / ' + t('rain') : ''}</span>
-      </div>
-      ${advice.length ? `<p class="advice"><strong>${t('prepare')}</strong> <span>${advice.join(' · ')}</span></p>` : ''}
+    [light.dark, 'flashlight', 'lamp'], [light.dark, 'triangle-alert', 'reflectors'],
+    [temp <= 5, 'shirt', 'layers'], [rain, 'umbrella', 'rainCover'], [snow, 'snowflake', 'snowCover'],
+    [wind >= 6, 'wind', 'windCover'], [sunny && light.highest >= -0.833, 'glasses', 'shades']
+  ].filter(([show]) => show);
+  const low = Math.round(temp) || 0;
+  const high = Math.round(warmest) || 0;
+  const temperature = (low === high ? number(low) : number(low) + '–' + number(high)) + ' °C';
+  const condition = rain && snow ? 'sleet' : snow ? 'snow' : rain ? 'rain' : 'dry';
+  const transition = ['sunset','sunrise','twilightNight'].includes(light.label);
+  return `<article class="slot" ${index > 0 ? 'aria-hidden="true"' : ''}>
+    <div class="slot-meta"><span>${index === 0 ? icon('star') + t('recommended') : ''}</span><span>${index + 1} / ${total}</span></div>
+    <h3>${clock(slot.start)}–${clock(slot.end)}</h3>
+    <div class="conditions">
+      ${glyph(icon('thermometer'), temperature, true)}
+      ${glyph(weatherIcon(condition), t(condition))}
+      ${glyph(icon(lightIcons[light.label]), t(light.label), transition)}
+      ${wind >= 6 ? glyph(icon('wind'), number(wind) + ' m/s', true) : ''}
     </div>
+    ${advice.length ? `<ul class="gear" aria-label="${t('prepare')}">${advice.map(([, image, label]) =>
+      `<li>${glyph(icon(image), t(label))}</li>`).join('')}</ul>` : ''}
   </article>`;
 }
 
-function renderResults() {
-  const key = selectedKey();
+function renderResults(key, summary, hours, now) {
   const rows = hourly(state.forecast);
-  const slots = recommend(rows, profile(), place(), key);
-  $('results').innerHTML = (slots.length ? card(slots[0], true) :
-    `<div class="empty panel"><p>${t(state.loading ? 'loading' : state.forecast ? 'noSlot' : 'unavailable')}</p>
-      ${!state.loading ? `<button class="secondary" data-${state.forecast ? 'adjust' : 'reload'}>${t(state.forecast ? 'adjust' : 'refresh')}</button>` : ''}</div>`) +
-    lightSummary(key) +
-    (slots.length > 1 ? `<h2 class="other-title">${t('alternatives')}</h2>${slots.slice(1).map(slot => card(slot, false)).join('')}` : '');
+  const slots = recommend(rows, profile(), place(), key, now);
+  if (slots.length) {
+    const timeLabel = slot => clock(slot.start) + '–' + clock(slot.end);
+    const control = (index, label, image, disabled) =>
+      `<button type="button" class="round" data-slide="${index}" aria-label="${t(label)}" ${disabled ? 'disabled' : ''}>${icon(image)}</button>`;
+    $('results').innerHTML = `<div class="slots" id="slots" aria-label="${t('alternatives')}">${slots.map((slot, index) => card(slot, index, slots.length)).join('')}</div>
+      ${slots.length < 2 ? '' : `<div class="slot-switch">
+        ${control(-1, 'previousSlot', 'chevron-left', true)}
+        <div class="dots">${slots.map((slot, index) => `<button type="button" data-slot="${index}" aria-label="${timeLabel(slot)}" aria-pressed="${index === 0}"></button>`).join('')}</div>
+        ${control(1, 'nextSlot', 'chevron-right', false)}
+      </div>`}`;
+    $('slots').addEventListener('scroll', syncCarousel, { passive:true });
+    return;
+  }
+  const coarse = summary && hours.some(period => period.hours > 1) && !hours.some(period => period.hours === 1);
+  const message = state.loading && !state.forecast ? 'loading' : coarse ? 'slotsLater' : state.forecast ? 'noSlot' : 'unavailable';
+  $('results').innerHTML = `<div class="slot slot-empty" role="status"><p>${t(message)}</p>
+    ${coarse ? `<div class="conditions">${glyph(icon('thermometer'), degrees(summary.low) + ' / ' + degrees(summary.high), true)}${glyph(weatherIcon(summary.condition), t(summary.condition))}</div>` : ''}
+    ${message === 'noSlot' ? `<button type="button" class="secondary" data-adjust>${t('adjust')}</button>` : ''}
+    ${message === 'unavailable' ? `<button type="button" class="secondary" data-reload>${t('refresh')}</button>` : ''}
+  </div>`;
+}
+
+function slotIndex(rail) {
+  return Math.max(0, Math.min(rail.children.length - 1, Math.round(rail.scrollLeft / rail.clientWidth) || 0));
+}
+
+function syncCarousel() {
+  const rail = $('slots');
+  if (!rail?.clientWidth || rail.children.length < 2) return;
+  const index = slotIndex(rail);
+  [...rail.children].forEach((slide, i) => slide.setAttribute('aria-hidden', String(i !== index)));
+  $('results').querySelectorAll('[data-slot]').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+  $('results').querySelector('[data-slide="-1"]').disabled = index === 0;
+  $('results').querySelector('[data-slide="1"]').disabled = index === rail.children.length - 1;
+}
+
+function scrollSlot(data) {
+  const rail = $('slots');
+  const index = 'slot' in data ? +data.slot : slotIndex(rail) + +data.slide;
+  rail.scrollTo({ left:index * rail.clientWidth, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 let loadId = 0;
@@ -205,8 +252,7 @@ async function loadWeather() {
   } catch { /* A forecast already saved for this location remains marked as saved. */ }
   if (request === loadId) {
     state.loading = false;
-    renderWeather();
-    renderResults();
+    renderForecast();
   }
 }
 
@@ -214,7 +260,7 @@ function showDialog(content) {
   $('dialog').innerHTML = content;
   if (!$('dialog').open) $('dialog').showModal();
 }
-const dialogHeading = key => `<div class="section-title"><h2>${t(key)}</h2><button class="round small" type="button" data-close aria-label="${t('close')}">×</button></div>`;
+const dialogHeading = key => `<div class="section-title"><h2>${t(key)}</h2><button class="round small" type="button" data-close aria-label="${t('close')}">${icon('x')}</button></div>`;
 
 function settings() {
   showDialog(dialogHeading('settings') + `
@@ -280,7 +326,7 @@ $('dialog').addEventListener('submit', event => {
   }
   const updated = {
     ...existing, id, name:existing && !existing.name && title(existing) === name ? '' : name,
-    icon:existing?.icon || '↗', duration:+data.get('duration'), frequency:+data.get('frequency'),
+    duration:+data.get('duration'), frequency:+data.get('frequency'),
     from, to, minTemp:+data.get('minTemp'), rainWeight:+data.get('rainWeight'), preferDay:data.has('preferDay')
   };
   state.profiles = existing ? state.profiles.map(item => item.id === id ? updated : item) : [...state.profiles, updated];
@@ -308,8 +354,19 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   const data = button.dataset;
-  if ('day' in data) { state.day = +data.day; render(); }
-  if ('profile' in data) { state.active = data.profile; write('active', state.active); render(); }
+  if ('day' in data) {
+    state.day = +data.day;
+    renderForecast();
+    $('days').querySelector(`[data-day="${state.day}"]`).focus({preventScroll:true});
+  }
+  if ('slot' in data || 'slide' in data) scrollSlot(data);
+  if ('profile' in data) {
+    state.active = data.profile;
+    write('active', state.active);
+    $('dialog').close();
+    render();
+    $('profile-button').focus({preventScroll:true});
+  }
   if ('edit' in data) profileForm(state.profiles.find(item => item.id === data.edit));
   if ('adjust' in data) profileForm(profile());
   if ('close' in data) $('dialog').close();
@@ -345,6 +402,7 @@ document.addEventListener('click', event => {
       output.textContent = t('gpsError');
     }, { timeout:10_000, maximumAge:600_000 });
   }
+  if (button.id === 'profile-button') profileManager();
   if (['location','settings'].includes(button.id)) settings();
   if (button.id === 'add') profileForm();
   if (button.id === 'refresh' || 'reload' in data) loadWeather();

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#14182e">
+  <meta name="theme-color" content="#f0f2ef">
+  <meta name="theme-color" content="#1d292c" media="(prefers-color-scheme: dark)">
   <meta name="description" content="Planifiez vos balades en fonction de la météo et de la lumière.">
   <title>Ut på tur</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -14,22 +15,18 @@
 </head>
 <body>
   <header class="top wrap">
-    <a class="brand" href="/" aria-label="Ut på tur"><img src="/icon-192.png" width="40" height="40" alt=""><span>Ut på tur</span></a>
-    <div class="top-actions"><button id="location" class="location"></button><button id="settings" class="round" type="button">⚙</button></div>
+    <a class="brand" href="/" aria-label="Ut på tur"><img src="/icon-192.png" width="32" height="32" alt=""><span>Ut på tur</span></a>
+    <div class="top-actions"><button id="location" class="location" type="button"></button><button id="settings" class="round" type="button"></button></div>
   </header>
   <main class="wrap">
-    <section id="weather" class="weather-board" aria-live="polite"></section>
-    <section class="intro">
-      <div><p id="date" class="date"></p><h1 id="heading"></h1></div>
-      <nav class="days" id="days"></nav>
-    </section>
-    <div id="layout" class="layout">
-      <section id="results" aria-live="polite"></section>
-      <aside class="sidebar">
-        <section class="panel"><div class="section-title"><h2 id="profiles-title"></h2><button id="add" class="round small" type="button">+</button></div><div id="profiles"></div></section>
-        <section class="panel" id="week"></section>
-      </aside>
-    </div>
+    <div class="intro"><h1 id="heading"></h1><button class="profile-button" id="profile-button" type="button"></button></div>
+    <nav class="days" id="days"></nav>
+    <div class="day-head"><h2 id="date"></h2><div id="sunset" class="sunset"></div></div>
+    <section id="results"></section>
+    <details class="weather" id="weather">
+      <summary id="weather-heading"></summary>
+      <div id="weather-detail"></div>
+    </details>
   </main>
   <footer class="wrap"><a href="https://www.met.no/" id="source"></a><button id="refresh" type="button" class="plain"></button><button id="install" type="button" class="plain" hidden></button></footer>
   <dialog id="dialog"></dialog>

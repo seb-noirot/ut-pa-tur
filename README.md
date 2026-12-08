@@ -3,9 +3,9 @@
 Plan your next walk around the weather and the light. Ut på tur ranks up to three distinct times each day using hourly forecasts from MET Norway. Every suggestion covers the full duration of your walk and shows the likely weather and what to bring.
 
 - Choose a Norwegian city or use your device’s location.
-- Customize walk types, duration, available hours, temperature preference, rain preference, and daylight priority.
+- Open the walk-type selector to customize duration, available hours, weather preferences, and weekly goals.
 - See sunrise, sunset, and light changes during the walk.
-- Check today’s weather by forecast period and the seven-day outlook, including temperature ranges and precipitation type.
+- Pick a day from the seven-day forecast, swipe between suggested walks, and expand the detailed forecast when needed. Suggested walks require hourly coverage.
 - Set a weekly target per walk type and log completed walks directly in the app.
 - Install the PWA from a supported browser. The app shell and last forecast for the selected location are available offline. Saved forecasts carry a timestamp.
 - Available in French, English, and Norwegian Bokmål.
