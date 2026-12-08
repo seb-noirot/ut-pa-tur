@@ -1,4 +1,5 @@
 import { dateKey, solarEvents, hourly, recommend } from './forecast.js';
+import { dailyTrend, weatherPeriods } from './weather-trend.js';
 import { languages, translate } from './i18n.js';
 
 const cities = {
@@ -68,8 +69,61 @@ function render() {
   $('source').textContent = t('weather');
   $('refresh').textContent = t('refresh');
   $('install').textContent = t('install');
+  renderWeather();
   renderResults();
   renderWeek();
+}
+
+const weatherIcons = {
+  clear:'☀︎', partlyCloudy:'⛅︎', cloudy:'☁︎', fog:'≋', rain:'☂︎', sleet:'☂︎', snow:'❄︎', unknownWeather:'—'
+};
+
+function weatherIcon(condition, night = false) {
+  const glyph = night && condition === 'clear' ? '☾' : weatherIcons[condition];
+  return `<span class="weather-icon ${condition}" aria-hidden="true">${glyph}</span>`;
+}
+const degrees = value => number(Math.round(value)).replace('-', '−') + '°';
+
+function renderWeather() {
+  const periods = weatherPeriods(state.forecast);
+  const now = Date.now();
+  const today = currentKey();
+  const zone = place().zone;
+  const days = dailyTrend(periods, zone, today);
+  const hours = periods.filter(point => point.hours && point.end > now && dateKey(point.start, zone) === today);
+  const sourceTime = Date.parse(state.forecast?.properties?.meta?.updated_at);
+  const stamp = Number.isFinite(sourceTime)
+    ? `<p class="stamp">${t(state.saved ? 'saved' : 'updated')} · ${fmt(sourceTime, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</p>` : '';
+  const low = Math.min(...days.map(day => day.low));
+  const span = Math.max(1, Math.max(...days.map(day => day.high)) - low);
+  const status = t(state.loading ? 'loading' : 'unavailable');
+
+  $('weather').innerHTML = `
+    <div class="weather-today">
+      <h2>${t('todayWeather')}</h2>
+      ${hours.length ? `<ul class="hour-list" tabindex="0" aria-label="${t('todayWeather')}">${hours.map(({ start, end, hours, temperature, wind, condition, night }) => `
+        <li>
+          <time datetime="${new Date(start).toISOString()}">${clock(start)}${hours > 1 ? '–' + clock(end) : ''}</time>
+          ${weatherIcon(condition, night)}
+          <strong>${degrees(temperature)}</strong>
+          <span class="hour-condition">${t(condition)}</span>
+          ${Number.isFinite(wind) ? `<span class="weather-wind"><span class="sr">${t('wind')} </span>${number(wind)} m/s</span>` : ''}
+        </li>`).join('')}</ul>` : `<p class="weather-status">${state.forecast ? t('noTodayHours') : status}</p>`}
+    </div>
+    <div class="weather-upcoming">
+      <div class="weather-title"><h2>${t('weatherTrend')}</h2>${stamp}</div>
+      ${days.length ? `<ul class="trend-list" tabindex="0" aria-label="${t('weatherTrend')}">${days.map(({key, condition, low: min, high: max}) => `
+        <li class="${key === today ? 'current-day' : ''}">
+          <time datetime="${key}">${key === today ? t('today') : fmt(Date.parse(key + 'T12:00Z'), { weekday:'short', day:'numeric' })}</time>
+          ${weatherIcon(condition)}
+          <span class="trend-condition">${t(condition)}</span>
+          <div class="trend-temps" aria-label="${t('minMax')}">
+            <span>${degrees(min)}</span>
+            <span class="trend-track" aria-hidden="true"><i style="--left:${(min - low) / span * 100}%;--range:${(max - min) / span * 100}%"></i></span>
+            <strong>${degrees(max)}</strong>
+          </div>
+        </li>`).join('')}</ul>` : `<p class="weather-status">${status}</p>`}
+    </div>`;
 }
 
 function renderWeek() {
@@ -104,14 +158,13 @@ function card(slot, primary) {
   const low = Math.round(temp);
   const high = Math.round(warmest);
   return `<article class="slot ${primary ? 'hero' : 'alternate'}">
-    ${primary ? '<div class="landscape" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
     <div class="slot-body">
       ${primary ? `<p class="best"><span>✦</span> ${t('best')}</p>` : ''}
-      <div class="slot-top"><h${primary ? 2 : 3}>${clock(slot.start)}<span>–</span>${clock(slot.end)}</h${primary ? 2 : 3}><span class="light-badge">${light.label === 'day' ? '☀' : '◐'} &nbsp;${t(light.label)}</span></div>
+      <div class="slot-top"><h${primary ? 2 : 3}>${clock(slot.start)}<span>–</span>${clock(slot.end)}</h${primary ? 2 : 3}><span class="light-badge">${light.label === 'day' ? '☀︎' : '◐'} &nbsp;${t(light.label)}</span></div>
       <div class="conditions">
-        <span>♨ &nbsp;<span class="sr">${t('temperature')} </span>${low === high ? low : low + '–' + high} °C</span>
+        <span><b aria-hidden="true">◉</b> &nbsp;<span class="sr">${t('temperature')} </span>${low === high ? low : low + '–' + high} °C</span>
         <span>≋ &nbsp;<span class="sr">${t('wind')} </span>${number(wind)} m/s</span>
-        <span>${snow ? '❄' : rain ? '☂' : '☁'} &nbsp;${t(snow ? 'snow' : rain ? 'rain' : 'dry')}${rain && snow ? ' / ' + t('rain') : ''}</span>
+        <span>${snow ? '❄︎' : rain ? '☂︎' : '☁︎'} &nbsp;${t(snow ? 'snow' : rain ? 'rain' : 'dry')}${rain && snow ? ' / ' + t('rain') : ''}</span>
       </div>
       ${advice.length ? `<p class="advice"><strong>${t('prepare')}</strong> <span>${advice.join(' · ')}</span></p>` : ''}
     </div>
@@ -122,14 +175,11 @@ function renderResults() {
   const key = selectedKey();
   const rows = hourly(state.forecast);
   const slots = recommend(rows, profile(), place(), key);
-  const sourceTime = Date.parse(state.forecast?.properties?.meta?.updated_at);
-  const stamp = state.forecast && Number.isFinite(sourceTime)
-    ? `<p class="stamp">${t(state.saved ? 'saved' : 'updated')} · ${fmt(sourceTime, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</p>` : '';
   $('results').innerHTML = (slots.length ? card(slots[0], true) :
     `<div class="empty panel"><p>${t(state.loading ? 'loading' : state.forecast ? 'noSlot' : 'unavailable')}</p>
       ${!state.loading ? `<button class="secondary" data-${state.forecast ? 'adjust' : 'reload'}>${t(state.forecast ? 'adjust' : 'refresh')}</button>` : ''}</div>`) +
     lightSummary(key) +
-    (slots.length > 1 ? `<h2 class="other-title">${t('alternatives')}</h2>${slots.slice(1).map(slot => card(slot, false)).join('')}` : '') + stamp;
+    (slots.length > 1 ? `<h2 class="other-title">${t('alternatives')}</h2>${slots.slice(1).map(slot => card(slot, false)).join('')}` : '');
 }
 
 let loadId = 0;
@@ -154,6 +204,7 @@ async function loadWeather() {
   } catch { /* A forecast already saved for this location remains marked as saved. */ }
   if (request === loadId) {
     state.loading = false;
+    renderWeather();
     renderResults();
   }
 }
@@ -315,5 +366,9 @@ document.addEventListener('visibilitychange', () => {
   else if (Date.now() - hiddenAt >= 15 * 60_000) loadWeather();
   else render();
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  if (hadController) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once:true });
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 loadWeather();

@@ -1,6 +1,6 @@
-const version = 'ut-pa-tur-v1';
-const shell = ['/', '/style.css', '/app.js', '/forecast.js', '/i18n.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
-self.addEventListener('install', event => event.waitUntil(caches.open(version).then(cache => cache.addAll(shell))));
+const version = 'ut-pa-tur-v2';
+const shell = ['/', '/style.css', '/app.js', '/forecast.js', '/weather-trend.js', '/i18n.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+self.addEventListener('install', event => event.waitUntil(caches.open(version).then(cache => cache.addAll(shell)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   for (const key of await caches.keys()) if (key.startsWith('ut-pa-tur-') && key !== version) await caches.delete(key);
   await self.clients.claim();

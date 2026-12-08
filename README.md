@@ -5,6 +5,7 @@ Plan your next walk around the weather and the light. Ut på tur ranks up to thr
 - Choose a Norwegian city or use your device’s location.
 - Customize walk types, duration, available hours, temperature preference, rain preference, and daylight priority.
 - See sunrise, sunset, and light changes during the walk.
+- Check today’s weather by forecast period and the seven-day outlook, including temperature ranges and precipitation type.
 - Set a weekly target per walk type and log completed walks directly in the app.
 - Install the PWA from a supported browser. The app shell and last forecast for the selected location are available offline. Saved forecasts carry a timestamp.
 - Available in French, English, and Norwegian Bokmål.
@@ -21,6 +22,7 @@ Import the GitHub repository into Vercel. The static files live in `public/` and
 
 - `public/forecast.js` contains the recommendation algorithm and solar calculation. MET Norway's hourly precipitation is evaluated for every overlapping hour without assuming when within that hour the rain occurs. Windows with incomplete hourly coverage are excluded.
 - Solar altitude is calculated at the selected coordinates. Daylight transitions use −0.833° for the apparent horizon and −6° for civil twilight. Times are estimates for an unobstructed horizon. GPS mode uses the device’s time zone. City presets use Europe/Oslo.
+- `public/weather-trend.js` groups hourly and six-hour MET forecast periods by local date. Daily conditions group periods by their start date.
 - `public/i18n.js` keeps UI strings together. Update all three locale entries when adding a key.
 - Preferences and completed walks are stored on-device. Forecast requests send only latitude and longitude rounded to three decimal places. The weather proxy identifies itself to MET Norway and follows the upstream forecast expiry.
 - Bump the service worker cache version when changing cached files.

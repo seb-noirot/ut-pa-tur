@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f5f3e9">
+  <meta name="theme-color" content="#14182e">
   <meta name="description" content="Planifiez vos balades en fonction de la météo et de la lumière.">
   <title>Ut på tur</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -14,10 +14,11 @@
 </head>
 <body>
   <header class="top wrap">
-    <a class="brand" href="/" aria-label="Ut på tur"><img src="/icon-192.png" width="40" height="40" alt="">Ut på tur<span>.</span></a>
+    <a class="brand" href="/" aria-label="Ut på tur"><img src="/icon-192.png" width="40" height="40" alt=""><span>Ut på tur</span></a>
     <div class="top-actions"><button id="location" class="location"></button><button id="settings" class="round" type="button">⚙</button></div>
   </header>
   <main class="wrap">
+    <section id="weather" class="weather-board" aria-live="polite"></section>
     <section class="intro">
       <div><p id="date" class="date"></p><h1 id="heading"></h1></div>
       <nav class="days" id="days"></nav>
